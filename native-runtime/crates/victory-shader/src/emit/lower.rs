@@ -3619,6 +3619,23 @@ impl<'a> Lower<'a> {
             }
             return self.mask_phi_number(lo, b, i);
         }
+        // A mask the program spilled to a VGPR lane (`v_writelane_b32`) and read back
+        // (`v_readlane_b32` of that lane): the restore is an exact copy of what was spilled,
+        // whatever EXEC is, so its number is the spilled mask's.
+        if let Some(&spilled) = self.x.st.restored.get(&lo)
+            && spilled != lo
+            && (self.x.st.masks.contains_key(&spilled) || self.x.st.highs.contains_key(&spilled))
+        {
+            let x = self.mask_dword(spilled)?;
+            let y = match self.pair_high(lo) {
+                Some(h) => {
+                    let &sh = self.x.st.restored.get(&h).ok_or(VECTOR)?;
+                    self.mask_dword(sh)?
+                }
+                None => self.s.m.i32(0),
+            };
+            return Ok((x, y));
+        }
         let &b = self.def_block.get(&lo).ok_or(INPUT)?;
         let inst = p.blocks[b]
             .insts
